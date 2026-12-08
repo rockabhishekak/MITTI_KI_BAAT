@@ -1,10 +1,29 @@
+import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
 import express from "express";
+import { requireDatabase } from "../config/db.js";
 import User from "../models/User.js";
 
 const router = express.Router();
 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-router.post("/register", async (req, res) => {
+const deriveKey = promisify(scrypt);
+
+async function hashPassword(password) {
+    const salt = randomBytes(16).toString("hex");
+    const key = await deriveKey(password, salt, 64);
+    return `${salt}:${key.toString("hex")}`;
+}
+
+async function matchesPassword(user, password) {
+    if (!user.passwordHash) return user.password === password;
+    const [salt, hex] = user.passwordHash.split(":");
+    const stored = Buffer.from(hex, "hex");
+    const key = await deriveKey(password, salt, 64);
+    return stored.length === key.length && timingSafeEqual(stored, key);
+}
+
+router.post("/register", requireDatabase, async (req, res) => {
     const name = String(req.body?.name || "").trim();
     const email = String(req.body?.email || "").trim().toLowerCase();
     const password = String(req.body?.password || "");
@@ -25,7 +44,7 @@ router.post("/register", async (req, res) => {
             return res.status(409).json({ message: "Email already registered. Please login." });
         }
 
-        const user = await User.create({ name, email, password });
+        const user = await User.create({ name, email, passwordHash: await hashPassword(password) });
         return res.status(201).json({
             message: "Registration successful",
             user: { email: user.email, name: user.name }
@@ -35,7 +54,7 @@ router.post("/register", async (req, res) => {
     }
 });
 
-router.post("/login", async (req, res) => {
+router.post("/login", requireDatabase, async (req, res) => {
     const email = String(req.body?.email || "").trim().toLowerCase();
     const password = String(req.body?.password || "");
 
@@ -45,13 +64,19 @@ router.post("/login", async (req, res) => {
 
     try {
         const user = await User.findOne({ email });
-        if (!user || user.password !== password) {
+        if (!user || !(await matchesPassword(user, password))) {
             return res.status(401).json({ message: "Invalid credentials." });
         }
 
+        if (!user.passwordHash) {
+            await User.updateOne({ _id: user._id, password }, {
+                $set: { passwordHash: await hashPassword(password) },
+                $unset: { password: 1 }
+            });
+        }
         return res.json({
             message: "Login successful",
-            token: `mkb-${Date.now()}`,
+            token: randomBytes(32).toString("hex"),
             user: { email: user.email, name: user.name }
         });
     } catch {

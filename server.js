@@ -2,7 +2,7 @@ import express from "express";
 import path from "path";
 import { fileURLToPath } from "url";
 import { dirname } from "path";
-import { connectDatabase } from "./config/db.js";
+import { requireDatabase } from "./config/db.js";
 import authRoutes from "./routes/auth.js";
 import Inquiry from "./models/Inquiry.js";
 
@@ -11,13 +11,13 @@ const __dirname = dirname(__filename);
 
 const server = express();
 const PORT = process.env.PORT || 3000;
-const PERENUAL_API_KEY = process.env.PERENUAL_API_KEY || "sk-7zOW69e672691384216602";
+const PERENUAL_API_KEY = process.env.PERENUAL_API_KEY;
 const PERENUAL_PEST_API_URL = "https://perenual.com/api/pest-disease-list";
 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 server.use(express.json());
 server.use(express.urlencoded({ extended: true }));
-server.use(express.static(__dirname));
+server.use(express.static(path.join(__dirname, "public")));
 
 const contentData = {
     crops: [
@@ -31,7 +31,7 @@ const contentData = {
     faqs: [
         {
             question: "How accurate is the pest identification tool?",
-            answer: "Our AI model is trained on over 500,000 verified academic specimens, with 94.2% accuracy for major crop pests."
+            answer: "The tool suggests pests from keywords in the filename. It does not analyze the image or confirm a diagnosis."
         },
         {
             question: "Are the advisory recommendations organic?",
@@ -108,12 +108,12 @@ function buildPerenualSearchTerms(fileName, fallbackName) {
     return [...new Set([...preferred, ...tokens])].filter(Boolean);
 }
 
-async function fetchPerenualPestMatches(query) {
+async function fetchPerenualPestMatches(query, signal) {
     const url = new URL(PERENUAL_PEST_API_URL);
     url.searchParams.set("key", PERENUAL_API_KEY);
     url.searchParams.set("q", query);
 
-    const response = await fetch(url);
+    const response = await fetch(url, { signal });
     if (!response.ok) {
         throw new Error(`Perenual request failed with status ${response.status}`);
     }
@@ -162,22 +162,25 @@ server.get("/api/stats", (req, res) => {
 
 server.post("/api/identify", (req, res) => {
     const { fileName } = req.body || {};
-    if (!fileName) {
+    if (typeof fileName !== "string" || !fileName.trim() || fileName.length > 255) {
         return res.status(400).json({ message: "fileName is required" });
     }
 
     const fallback = inferPestFromFileName(fileName);
+    if (!PERENUAL_API_KEY) return res.json({ result: fallback });
     const searchTerms = buildPerenualSearchTerms(fileName, fallback.pestName);
 
     const lookup = async () => {
+        const signal = AbortSignal.timeout(5000);
         for (const term of searchTerms) {
             try {
-                const matches = await fetchPerenualPestMatches(term);
+                const matches = await fetchPerenualPestMatches(term, signal);
                 if (matches.length) {
                     return mapPerenualPestRecord(matches[0], fallback);
                 }
             } catch (error) {
-                console.error(`Perenual lookup failed for ${term}:`, error.message);
+                console.error("Perenual lookup failed:", error.message);
+                break;
             }
         }
 
@@ -192,7 +195,7 @@ server.post("/api/identify", (req, res) => {
         });
 });
 
-server.post("/api/contact", async (req, res) => {
+server.post("/api/contact", requireDatabase, async (req, res) => {
     const fullName = String(req.body?.fullName || "").trim();
     const email = String(req.body?.email || "").trim();
     const message = String(req.body?.message || "").trim();
@@ -219,20 +222,8 @@ server.post("/api/contact", async (req, res) => {
 
 server.use("/api", authRoutes);
 
-server.get("*", (req, res) => {
-    res.sendFile(path.join(__dirname, "index.html"));
-});
+export default server;
 
-async function startServer() {
-    try {
-        await connectDatabase();
-        server.listen(PORT, () => {
-            console.log(`Server is running on http://localhost:${PORT}`);
-        });
-    } catch (error) {
-        console.error("Startup failed:", error.message);
-        process.exit(1);
-    }
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+    server.listen(PORT, () => console.log(`Server is running on http://localhost:${PORT}`));
 }
-
-startServer();

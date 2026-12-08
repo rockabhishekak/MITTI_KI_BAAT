@@ -23,12 +23,11 @@
 
 ## 📂 Project Structure
 
-MITTI_KI_BAAT/
-│── index.html
-│── style.css
-│── script.js
-│── assets/
-│── README.md
+Frontend pages and assets are in `public/`. Express API routes are served by `server.js`.
+
+## Deploy on Vercel
+
+Import this repository in Vercel with the Express framework preset and the repository root as the project directory. Use Node.js 22.x or 24.x and the default build settings. Set `MONGODB_URI` to your hosted MongoDB connection string including the application database name. Allow the deployment to reach the database and grant the database user read and write access to that database. Set `PERENUAL_API_KEY` to enable live pest catalog lookups. Redeploy after changing environment variables.
 
 ---
 
@@ -43,10 +42,12 @@ MITTI_KI_BAAT/
 3. Install dependencies
 	npm install
 
-4. Start the server
+4. Start MongoDB locally, or set MONGODB_URI to your MongoDB connection string. The default is mongodb://127.0.0.1:27017/mitti_ki_baat. Public pages can run while MongoDB is offline.
+
+5. Start the server
 	npm start
 
-5. Open in browser
+6. Open in browser
 	http://localhost:3000
 
 ---
@@ -96,15 +97,14 @@ MITTI_KI_BAAT/
 ### Step 6: Perenual Integration
 
 * The identify flow now proxies pest lookups through Perenual's pest-disease catalog.
-* The API key is read from PERENUAL_API_KEY, with a local fallback in server.js.
+* The API key is read from PERENUAL_API_KEY, when configured. Without a key, the lookup uses local filename rules.
 * The result card updates its image and pest details from the best Perenual match when available.
 
 ---
 
 ## 📝 Notes
 
-* Contact submissions are currently stored in memory while server is running.
-* You can extend server.js to use MongoDB or another database for permanent storage.
+* Contact submissions and user accounts are stored in MongoDB.
 
 ---
 
