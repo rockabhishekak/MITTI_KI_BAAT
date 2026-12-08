@@ -105,7 +105,13 @@ const App = {
         if (!fileInput || !identifyButton || !preview || !dropzone) return;
 
         const setSelectedFile = (file) => {
-            if (!file) return false;
+            if (this.state.selectedImageFile) URL.revokeObjectURL(preview.src);
+            this.state.selectedImageFile = null;
+            preview.src = "images/Specimen.png";
+            if (!file) {
+                if (uploadStatus) uploadStatus.textContent = "No file selected.";
+                return false;
+            }
             if (!file.type || !file.type.startsWith("image/")) {
                 if (uploadStatus) {
                     uploadStatus.textContent = "Please upload an image file (JPG/PNG).";
@@ -143,12 +149,8 @@ const App = {
 
         dropzone.addEventListener("drop", (event) => {
             const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
-            const ok = setSelectedFile(file);
-            if (!ok) return;
-
-            const dt = new DataTransfer();
-            dt.items.add(file);
-            fileInput.files = dt.files;
+            fileInput.value = "";
+            setSelectedFile(file);
         });
 
         identifyButton.addEventListener("click", async () => {
@@ -164,28 +166,26 @@ const App = {
                 return;
             }
 
+            const submittedFile = this.state.selectedImageFile;
             identifyButton.disabled = true;
             identifyButton.textContent = "Identifying...";
 
             try {
                 const response = await this.apiPost("/api/identify", {
-                    fileName: this.state.selectedImageFile.name,
+                    fileName: submittedFile.name,
                 });
                 const result = response.result || response;
 
+                if (this.state.selectedImageFile !== submittedFile) return;
                 this.updateIdentifyResult(result);
                 if (uploadStatus) {
                     uploadStatus.textContent = `Matched: ${result.pestName || "Unknown pest"}`;
                 }
             } catch (error) {
-                const originalText = identifyButton.textContent;
-                identifyButton.textContent = "Try again";
                 if (uploadStatus) {
+                    if (this.state.selectedImageFile !== submittedFile) return;
                     uploadStatus.textContent = "Identification failed. Please try another image.";
                 }
-                setTimeout(() => {
-                    identifyButton.textContent = originalText;
-                }, 1200);
             } finally {
                 identifyButton.disabled = false;
                 identifyButton.textContent = "Identify Pest";
@@ -206,7 +206,10 @@ const App = {
         if (scientific) scientific.textContent = result.scientificName || "Unknown";
         if (description) description.textContent = result.description || "No details available.";
         if (alert) alert.textContent = String(result.alert || "MODERATE ALERT").toUpperCase();
+        const advisory = document.querySelector("#identifyAdvisory");
+        if (advisory) advisory.hidden = scientific?.textContent.toLowerCase() !== "spodoptera frugiperda";
         if (preview && result.imageUrl) {
+            URL.revokeObjectURL(preview.src);
             preview.src = result.imageUrl;
         }
     },
