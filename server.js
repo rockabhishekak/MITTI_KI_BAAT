@@ -2,7 +2,7 @@ import express from "express";
 import path from "path";
 import { fileURLToPath } from "url";
 import { dirname } from "path";
-import { connectDatabase, requireDatabase } from "./config/db.js";
+import { requireDatabase } from "./config/db.js";
 import authRoutes from "./routes/auth.js";
 import Inquiry from "./models/Inquiry.js";
 
@@ -17,14 +17,7 @@ const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 server.use(express.json());
 server.use(express.urlencoded({ extended: true }));
-for (const directory of ["css", "js", "images"]) {
-    server.use(`/${directory}`, express.static(path.join(__dirname, directory)));
-}
-
-for (const page of ["index", "advisory", "contact", "crops", "identify", "login"]) {
-    server.get(`/${page}.html`, (req, res) => res.sendFile(path.join(__dirname, `${page}.html`)));
-}
-server.get("/", (req, res) => res.sendFile(path.join(__dirname, "index.html")));
+server.use(express.static(path.join(__dirname, "public")));
 
 const contentData = {
     crops: [
@@ -229,7 +222,8 @@ server.post("/api/contact", requireDatabase, async (req, res) => {
 
 server.use("/api", authRoutes);
 
-server.listen(PORT, () => {
-    console.log(`Server is running on http://localhost:${PORT}`);
-    connectDatabase();
-});
+export default server;
+
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+    server.listen(PORT, () => console.log(`Server is running on http://localhost:${PORT}`));
+}

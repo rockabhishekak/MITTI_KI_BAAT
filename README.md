@@ -23,12 +23,11 @@
 
 ## 📂 Project Structure
 
-MITTI_KI_BAAT/
-│── index.html
-│── style.css
-│── script.js
-│── assets/
-│── README.md
+Frontend pages and assets are in `public/`. Express API routes are served by `server.js`.
+
+## Deploy on Vercel
+
+Import this repository in Vercel with the Express framework preset and the repository root as the project directory. Use Node.js 22.x or 24.x and the default build settings. Set `MONGODB_URI` to your hosted MongoDB connection string including the application database name. Allow the deployment to reach the database and grant the database user read and write access to that database. Set `PERENUAL_API_KEY` to enable live pest catalog lookups. Redeploy after changing environment variables.
 
 ---
 

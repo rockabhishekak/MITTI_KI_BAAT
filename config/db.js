@@ -1,19 +1,17 @@
 import mongoose from "mongoose";
 
-const MONGODB_URI = process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/mitti_ki_baat";
+let pendingConnection;
 
-export async function connectDatabase() {
+export async function requireDatabase(req, res, next) {
+    const uri = process.env.MONGODB_URI || (process.env.VERCEL ? null : "mongodb://127.0.0.1:27017/mitti_ki_baat");
     try {
-        await mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 5000 });
-        console.log("MongoDB connected");
+        if (!uri) throw new Error("Missing MongoDB configuration");
+        if (mongoose.connection.readyState !== 1) {
+            pendingConnection ??= mongoose.connect(uri, { serverSelectionTimeoutMS: 5000, maxPoolSize: 5 })
+                .finally(() => { pendingConnection = undefined; });
+            await pendingConnection;
+        }
     } catch {
-        console.error("MongoDB unavailable. Retrying in 10 seconds.");
-        setTimeout(connectDatabase, 10000);
-    }
-}
-
-export function requireDatabase(req, res, next) {
-    if (mongoose.connection.readyState !== 1) {
         return res.status(503).json({ message: "Database unavailable. Please try again shortly." });
     }
     next();
